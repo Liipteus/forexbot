@@ -1,0 +1,12 @@
+pandas
+pandas-ta
+numpy
+lightgbm
+scikit-learn
+matplotlib
+seaborn
+joblib
+tqdm
+MetaTrader5
+pytz
+setuptools
