@@ -130,7 +130,7 @@ def feature_engineering(df: pd.DataFrame) -> pd.DataFrame:
         df['bbw_sma'] = df['bbw_sma_200']
     
     # Preencher NaNs que possam surgir com valores neutros ou por preenchimento para a frente
-    df.fillna(method='ffill', inplace=True)
+    df.ffill(inplace=True)
     df.fillna(0, inplace=True)
     
     return df
