@@ -84,7 +84,12 @@ def run_backtest(
 
         # --- Lógica de Abertura de Novo Trade ---
         if not active_trade:
-            decision_info = get_trade_decision(current_candle)
+            # Para a decisão, usamos a versão numérica do regime se o modelo esperar
+            candle_for_decision = current_candle.copy()
+            if 'regime_numeric' in candle_for_decision:
+                candle_for_decision['regime'] = candle_for_decision['regime_numeric']
+
+            decision_info = get_trade_decision(candle_for_decision)
             decision = decision_info.get('decision')
 
             # Log detalhado para depuração
@@ -230,19 +235,14 @@ if __name__ == '__main__':
         print(f"Carregando as primeiras {num_candles} velas para o backtest...")
         df_full = pd.read_csv(input_path, nrows=num_candles, parse_dates=['timestamp'])
         
-        print("Calculando regime de mercado para o dataset...")
-        from scripts.market_regime_filter import get_market_regime
-        df_full['regime'] = df_full.apply(
-            lambda row: get_market_regime(
-                row.get('adx'), 
-                row.get('bbw'), 
-                row.get('bbw_sma'), 
-                row.get('ema_distance'), 
-                row.get('atr_ratio')
-            ),
-            axis=1
-        )
-        print("Cálculo de regime concluído.")
+        print("Sincronizando regime de mercado e features...")
+        from scripts.model_data_preparation import prepare_data_for_model
+        # prepare_data_for_model já adiciona 'regime' (numérico) e 'regime_str'
+        df_full = prepare_data_for_model(df_full)
+        # Renomeamos para manter compatibilidade com o logger do backtester que usa 'regime' como string
+        df_full['regime_numeric'] = df_full['regime']
+        df_full['regime'] = df_full['regime_str']
+        print("Sincronização concluída.")
 
         log_dir = os.path.join(project_root, 'logs')
         os.makedirs(log_dir, exist_ok=True)

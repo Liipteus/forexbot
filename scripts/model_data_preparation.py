@@ -10,13 +10,24 @@ Este script contém a lógica para:
 import pandas as pd
 import numpy as np
 import os
-from market_regime_filter import get_market_regime
+import sys
 
-# --- Parâmetros para a Criação do Alvo (Apenas para Treinamento) ---
-LOOK_AHEAD_PERIOD = 3
-TP_POINTS_TARGET = 40
-SL_POINTS_TARGET = 30
-POINT_VALUE = 0.01 # TODO: Mover para config no futuro
+# Adiciona o diretório raiz ao sys.path para importar o config
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
+from market_regime_filter import get_market_regime
+try:
+    from config import LOOK_AHEAD_PERIOD, TP_POINTS, SL_POINTS, POINT_VALUE
+    TP_POINTS_TARGET = TP_POINTS
+    SL_POINTS_TARGET = SL_POINTS
+except ImportError:
+    print("AVISO: Config não encontrado em model_data_preparation. Usando padrões.")
+    LOOK_AHEAD_PERIOD = 3
+    TP_POINTS_TARGET = 40
+    SL_POINTS_TARGET = 30
+    POINT_VALUE = 0.01
 
 def prepare_data_for_model(df: pd.DataFrame) -> pd.DataFrame:
     """
@@ -24,10 +35,15 @@ def prepare_data_for_model(df: pd.DataFrame) -> pd.DataFrame:
     A principal tarefa é aplicar o filtro de regime de mercado.
     NÃO cria a variável alvo, pois isso requer dados futuros.
     """
-    df['regime'] = df.apply(
+    df['regime_str'] = df.apply(
         lambda row: get_market_regime(row['adx'], row['bbw'], row['bbw_sma_200'], row['ema_distance'], row['atr_ratio']),
         axis=1
     )
+
+    # Mapeamento numérico para o modelo de ML
+    regime_map = {'LATERAL': 0, 'TENDÊNCIA': 1, 'INDEFINIDO': 2}
+    df['regime'] = df['regime_str'].map(regime_map).fillna(2) # Default para INDEFINIDO se algo der errado
+
     return df
 
 def create_target_vectorized(df: pd.DataFrame) -> pd.DataFrame:
@@ -105,7 +121,7 @@ def prepare_data_from_file():
     # A estratégia agora opera em mercados laterais e de tendência.
     # Filtramos para manter apenas os candles desses regimes para o treinamento.
     allowed_regimes = ['LATERAL', 'TENDÊNCIA']
-    df_filtered = df_with_regime[df_with_regime['regime'].isin(allowed_regimes)].copy()
+    df_filtered = df_with_regime[df_with_regime['regime_str'].isin(allowed_regimes)].copy()
     print(f"Dados filtrados. Total de {len(df_filtered)} candles em regimes permitidos ('LATERAL', 'TENDÊNCIA').")
 
     if len(df_filtered) == 0:
@@ -116,7 +132,8 @@ def prepare_data_from_file():
     df_final = create_target_vectorized(df_filtered)
 
     # --- 3. Salvar Resultado ---
-    df_final = df_final.drop(columns=['regime'])
+    # Mantemos 'regime' (numérico) mas removemos 'regime_str'
+    df_final = df_final.drop(columns=['regime_str'])
     output_filename = features_file.replace('_features.csv', '_ml_data.csv')
     output_path = os.path.join(data_dir, output_filename)
     
